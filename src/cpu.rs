@@ -46,16 +46,16 @@ pub struct Cpu {
 impl Cpu {
     pub fn new(bus: Rc<RefCell<Bus>>) -> Self {
         Cpu {
-            a: 0x00,
-            f: 0x00,
+            a: 0x11,  // Post-boot value
+            f: 0x80,  // Z=1, N=0, H=0, C=0 (0b1000_0000)
             b: 0x00,
             c: 0x00,
-            d: 0x00,
-            e: 0x00,
+            d: 0xFF,
+            e: 0x56,
             h: 0x00,
-            l: 0x00,
-            pc: 0x0000,
-            sp: 0x0000,
+            l: 0x0D,
+            pc: 0x0100,  // Entry point after boot ROM
+            sp: 0xFFFE,  // Stack pointer at top of RAM
             bus,
             ime: true, // Typically true after BIOS runs
             is_halted: false,
@@ -2164,11 +2164,50 @@ mod tests {
         // Provide dummy ROM data for Bus creation in CPU tests
         let rom_data = vec![0; 0x100]; // Example: 256 bytes of ROM
         let bus = Rc::new(RefCell::new(Bus::new(rom_data)));
-        Cpu::new(bus) // Initializes PC and SP to 0x0000, memory to 0s via bus.
+        let mut cpu = Cpu::new(bus); // Initializes with post-boot values
+        
+        // For testing purposes, reset to simpler values since most tests expect this
+        // The actual hardware values are tested separately in test_cpu_initialization
+        cpu.a = 0x00;
+        cpu.f = 0x00;
+        cpu.b = 0x00;
+        cpu.c = 0x00;
+        cpu.d = 0x00;
+        cpu.e = 0x00;
+        cpu.h = 0x00;
+        cpu.l = 0x00;
+        cpu.pc = 0x0000;
+        cpu.sp = 0x0000;
+        cpu
     }
 
     mod initial_tests {
         use super::*;
+
+        #[test]
+        fn test_cpu_initialization() {
+            // Test that CPU initializes with correct post-boot values
+            let rom_data = vec![0; 0x100];
+            let bus = Rc::new(RefCell::new(Bus::new(rom_data)));
+            let cpu = Cpu::new(bus);
+            
+            assert_eq!(cpu.a, 0x11, "A should be 0x11 after boot");
+            assert_eq!(cpu.f, 0x80, "F should be 0x80 (Z=1, N=0, H=0, C=0)");
+            assert_eq!(cpu.b, 0x00, "B should be 0x00");
+            assert_eq!(cpu.c, 0x00, "C should be 0x00");
+            assert_eq!(cpu.d, 0xFF, "D should be 0xFF");
+            assert_eq!(cpu.e, 0x56, "E should be 0x56");
+            assert_eq!(cpu.h, 0x00, "H should be 0x00");
+            assert_eq!(cpu.l, 0x0D, "L should be 0x0D");
+            assert_eq!(cpu.pc, 0x0100, "PC should be 0x0100");
+            assert_eq!(cpu.sp, 0xFFFE, "SP should be 0xFFFE");
+            
+            // Verify flag bits
+            assert_eq!(cpu.is_flag_z(), true, "Z flag should be set");
+            assert_eq!(cpu.is_flag_n(), false, "N flag should be clear");
+            assert_eq!(cpu.is_flag_h(), false, "H flag should be clear");
+            assert_eq!(cpu.is_flag_c(), false, "C flag should be clear");
+        }
 
         #[test]
         fn test_nop() {
@@ -4739,7 +4778,7 @@ mod tests {
 
             // Test CALL to 0x0000
             cpu.pc = 0x0250;
-            cpu.sp = 0x8000;
+            cpu.sp = 0xD000;  // Use WRAM address instead of 0x8000 (which is VRAM)
             cpu.f = 0x00; // Clear flags
             let flags_before_call_2 = cpu.f;
             let initial_sp_2 = cpu.sp;
